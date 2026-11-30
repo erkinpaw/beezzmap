@@ -3,7 +3,7 @@
   "id": "beezzmap",
   "version": "${version}",
   "name": "BeezzMap",
-  "description": "A world map and minimap with markers, screenshots, a ruler, drawings, cave mode and 8 designs. On BeezzLand it is the server's own map from play.beezzland.com: the whole explored world, public places with screenshots, players online, fog of war, and your markers can be sent to the site's map.",
+  "description": "A world map and minimap with markers, screenshots, a ruler, drawings, cave mode and 8 designs. On BeezzLand it is the server's own map from play.beezzland.com: the whole explored world, public places with screenshots, players online (only the part of the world players have opened is shown), and your markers can be sent to the site's map.",
   "authors": [
     "erkinpaw"
   ],

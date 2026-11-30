@@ -4,9 +4,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-import java.util.HashMap;
 import java.util.Map;
-import java.util.TreeSet;
 
 /**
  * The site's map in a rectangle of window pixels (the big map: the whole window; the minimap: its square). Draws
@@ -85,32 +83,18 @@ public final class SiteView {
         Map<String, byte[]> fog = Data.fogOf(world);
         if (fog == null) fog = Map.of(); // not loaded (yet): all of it is fog, but for the players standing there
         if (alpha < 255) color = (((color >>> 24) * alpha / 255) << 24) | (color & 0xFFFFFF);
-        Map<String, TreeSet<Integer>> live = new HashMap<>();
-        for (double[] p : extraOpen) openAround(live, (int) Math.floor(p[0]) >> 4, (int) Math.floor(p[1]) >> 4);
+        for (double[] p : extraOpen) Data.openAround(world, (int) Math.floor(p[0]) >> 4, (int) Math.floor(p[1]) >> 4);
         for (int rx = (int) Math.floor(bx(x0) / 512); rx <= Math.floor(bx(x0 + w) / 512); rx++) {
             for (int rz = (int) Math.floor(bz(y0) / 512); rz <= Math.floor(bz(y0 + h) / 512); rz++) {
                 int l = (int) Math.round(sx(rx * 512.0)), t = (int) Math.round(sz(rz * 512.0));
                 int r = (int) Math.round(sx((rx + 1) * 512.0)), b = (int) Math.round(sz((rz + 1) * 512.0));
                 String key = rx + "_" + rz;
-                byte[] bits = fog.get(key);
-                TreeSet<Integer> extra = live.get(key);
-                if (extra != null) {
-                    bits = bits == null ? new byte[128] : bits.clone();
-                    for (int i : extra) bits[i >> 3] |= (byte) (1 << (i & 7));
-                    key = key + extra;
-                }
+                byte[] site = fog.get(key);
+                byte[] bits = Data.withOpened(world, key, site);
+                if (bits != site) key = key + "@" + java.util.Arrays.hashCode(bits);
                 if (bits == null) g.fill(l, t, r, b, color);
                 else g.blit(Icons.fog(world, Site.tileTheme(), key, bits, color).id(), l, t, r, b, 0, 1, 0, 1);
             }
-        }
-    }
-
-    /** Chunks within 3 of this one, as region -> bit numbers. */
-    private static void openAround(Map<String, TreeSet<Integer>> live, int chx, int chz) {
-        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
-            if (dx * dx + dz * dz > 10) continue;
-            int x = chx + dx, z = chz + dz;
-            live.computeIfAbsent((x >> 5) + "_" + (z >> 5), k -> new TreeSet<>()).add((x & 31) + (z & 31) * 32);
         }
     }
 }

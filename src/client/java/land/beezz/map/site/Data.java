@@ -98,8 +98,8 @@ public final class Data {
         settings.run(Data::loadSettings);
         places.run(Data::loadPoints);
         if (world != null && KNOWN.contains(world)) {
-            // the fog file is rewritten every 10 minutes; a failed try comes again in 15 s (no fog known = all closed)
-            fogJobs.computeIfAbsent(world, w -> new Job(600_000, 15_000)).run(() -> loadFog(world));
+            // the file is rewritten every 2 minutes; a failed try comes again in 15 s (no fog known = all closed)
+            fogJobs.computeIfAbsent(world, w -> new Job(120_000, 15_000)).run(() -> loadFog(world));
         }
     }
 
@@ -171,7 +171,35 @@ public final class Data {
         fogVersion++;
     }
 
-    /** null: no fog known for this world (then nothing is hidden). */
+    // opened in this game around the players (as BeezzCore does on the server): stays open, the site catches up in minutes
+    private static final Map<String, Map<String, byte[]>> opened = new HashMap<>();
+
+    /** Opens the chunks within 4 of this one for the rest of the game, as the server does around every player. */
+    public static void openAround(String world, int chx, int chz) {
+        synchronized (opened) {
+            Map<String, byte[]> w = opened.computeIfAbsent(world, k -> new HashMap<>());
+            for (int dx = -4; dx <= 4; dx++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    int x = chx + dx, z = chz + dz, i = (x & 31) + 32 * (z & 31);
+                    w.computeIfAbsent((x >> 5) + "_" + (z >> 5), k -> new byte[128])[i >> 3] |= (byte) (1 << (i & 7));
+                }
+            }
+        }
+    }
+
+    /** The chunks of a region opened in this game around players (null: none), merged with the site's. */
+    public static byte[] withOpened(String world, String region, byte[] site) {
+        synchronized (opened) {
+            Map<String, byte[]> w = opened.get(world);
+            byte[] mine = w == null ? null : w.get(region);
+            if (mine == null) return site;
+            byte[] out = mine.clone();
+            if (site != null) for (int i = 0; i < out.length && i < site.length; i++) out[i] |= site[i];
+            return out;
+        }
+    }
+
+    /** null: not loaded yet (then all of it is closed). */
     public static Map<String, byte[]> fogOf(String world) {
         synchronized (fog) {
             return fog.get(world);

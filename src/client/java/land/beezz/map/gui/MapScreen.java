@@ -268,6 +268,10 @@ public class MapScreen extends Screen {
     }
 
     /** The middle of a list row or button, for the game test (by marker or player name, or a button's key). */
+    public String spotNames() {
+        return spots.keySet().stream().filter(k -> k.startsWith("player:")).sorted().toList().toString();
+    }
+
     public double[] spot(String name) {
         return spots.get(name);
     }
@@ -1153,6 +1157,11 @@ public class MapScreen extends Screen {
             y += rowH;
         }
         g.disableScissor();
+    }
+
+    /** Stops following a player (for the tests). */
+    public void stopFollowing() {
+        follow = null;
     }
 
     private void followPlayer(String nick) {
@@ -2555,7 +2564,7 @@ public class MapScreen extends Screen {
         yBox.setVisible(edit);
         zBox.setVisible(edit);
         descBox.visible = edit;
-        searchBox.setVisible(listOpen);
+        searchBox.setVisible(listOpen && listTab != TAB_PLAYERS); // the players tab has no search: its first row is there
         iconSearch.setVisible(overlay == Overlay.ICONS);
         GuiEventListener f = getFocused();
         if (f instanceof EditBox e && !e.isVisible() || f instanceof MultiLineEditBox b && !b.visible) {
