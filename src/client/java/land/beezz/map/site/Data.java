@@ -35,6 +35,54 @@ public final class Data {
     public static final Map<String, Map<String, byte[]>> fog = new HashMap<>();
     /** Pl3xMap's block index -> map colour (0x000000 = nothing to paint). */
     public static volatile int[] blockColor;
+    /** Which blocks the biome colours, as on the site: 1 = grass, 2 = leaves. */
+    public static volatile byte[] tinted;
+    // [grass, foliage] of each biome, from the game's colour maps (one map colour for all grass painted plains and savanna alike)
+    private static final Map<String, int[]> BIOME_TINT = new HashMap<>();
+    static {
+        Object[][] t = {
+            {"plains", 0x91BD59, 0x77AB2F}, {"sunflower_plains", 0x91BD59, 0x77AB2F}, {"meadow", 0x83BB6D, 0x63A948}, {"beach", 0x91BD59, 0x77AB2F},
+            {"savanna", 0xBFB755, 0xAEA42A}, {"savanna_plateau", 0xBFB755, 0xAEA42A}, {"windswept_savanna", 0xBFB755, 0xAEA42A}, {"desert", 0xBFB755, 0xAEA42A},
+            {"badlands", 0x90814D, 0x9E814D}, {"wooded_badlands", 0x90814D, 0x9E814D}, {"eroded_badlands", 0x90814D, 0x9E814D},
+            {"forest", 0x79C05A, 0x59AE30}, {"flower_forest", 0x79C05A, 0x59AE30}, {"dappled_forest", 0x79C05A, 0x59AE30},
+            {"birch_forest", 0x88BB67, 0x6BA941}, {"old_growth_birch_forest", 0x88BB67, 0x6BA941},
+            {"dark_forest", 0x507A32, 0x3F7A25}, {"pale_garden", 0x778272, 0x878D76},
+            {"taiga", 0x86B783, 0x68A464}, {"old_growth_pine_taiga", 0x86B87F, 0x68A55F}, {"old_growth_spruce_taiga", 0x86B783, 0x68A464},
+            {"snowy_taiga", 0x80B497, 0x60A17B}, {"snowy_plains", 0x80B497, 0x60A17B}, {"ice_spikes", 0x80B497, 0x60A17B}, {"snowy_beach", 0x83B593, 0x64A278},
+            {"grove", 0x80B497, 0x60A17B}, {"snowy_slopes", 0x80B497, 0x60A17B}, {"frozen_peaks", 0x80B497, 0x60A17B}, {"jagged_peaks", 0x80B497, 0x60A17B},
+            {"stony_peaks", 0x9ABE4B, 0x82AC1E}, {"cherry_grove", 0xB6DB61, 0xB6DB61},
+            {"jungle", 0x59C93C, 0x30BB0B}, {"bamboo_jungle", 0x59C93C, 0x30BB0B}, {"sparse_jungle", 0x64C73F, 0x3EB80F},
+            {"swamp", 0x6A7039, 0x6A7039}, {"mangrove_swamp", 0x6A7039, 0x8DB127}, {"mushroom_fields", 0x55C93F, 0x2BBB0F},
+            {"windswept_hills", 0x8AB689, 0x6DA36B}, {"windswept_gravelly_hills", 0x8AB689, 0x6DA36B}, {"windswept_forest", 0x8AB689, 0x6DA36B},
+            {"stony_shore", 0x8AB689, 0x6DA36B}, {"river", 0x8EB971, 0x71A74D}, {"frozen_river", 0x80B497, 0x60A17B},
+        };
+        for (Object[] r : t) BIOME_TINT.put("minecraft:" + r[0], new int[]{(Integer) r[1], (Integer) r[2]});
+    }
+    private static final Map<String, int[]> biomes = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** [grass, foliage] per biome index of this world (-1: keep the map colour); fetched once, on the painting thread. */
+    public static int[] biomeTints(String world) {
+        int[] t = biomes.get(world);
+        if (t != null) return t;
+        try {
+            String s = Api.text("/map/tiles/" + world + "/biomes.gz");
+            if (s == null) return null;
+            t = new int[512 * 2];
+            java.util.Arrays.fill(t, -1);
+            for (Map.Entry<String, JsonElement> e : JsonParser.parseString(s).getAsJsonObject().entrySet()) {
+                int i = Integer.parseInt(e.getKey());
+                int[] c = BIOME_TINT.get(e.getValue().getAsString());
+                if (c != null && i >= 0 && i < 512) {
+                    t[i * 2] = c[0];
+                    t[i * 2 + 1] = c[1];
+                }
+            }
+            biomes.put(world, t);
+            return t;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     public static volatile long syncedAt; // when players last came in
     public static volatile boolean down; // the last request failed
@@ -88,6 +136,7 @@ public final class Data {
     private static final Job palette = new Job(Long.MAX_VALUE / 4, 10_000);
     private static final Job settings = new Job(2000, 4000);
     private static final Job places = new Job(60_000, 15_000);
+    private static final Job labels = new Job(60_000, 15_000);
     private static final Map<String, Job> fogJobs = new java.util.concurrent.ConcurrentHashMap<>();
 
     private Data() {}
@@ -97,6 +146,7 @@ public final class Data {
         if (blockColor == null) palette.run(Data::loadPalette);
         settings.run(Data::loadSettings);
         places.run(Data::loadPoints);
+        labels.run(Labels::load);
         if (world != null && KNOWN.contains(world)) {
             // the file is rewritten every 2 minutes; a failed try comes again in 15 s (no fog known = all closed)
             fogJobs.computeIfAbsent(world, w -> new Job(120_000, 15_000)).run(() -> loadFog(world));
@@ -220,12 +270,21 @@ public final class Data {
         String s = Api.text("/map/tiles/blocks.gz");
         if (s == null) throw new IllegalStateException("no blocks.gz");
         int[] colors = new int[2048];
+        byte[] tint = new byte[2048];
         java.util.Arrays.fill(colors, 0x707070);
         for (Map.Entry<String, JsonElement> e : JsonParser.parseString(s).getAsJsonObject().entrySet()) {
-            Integer c = byName.get(e.getValue().getAsString());
+            String name = e.getValue().getAsString();
+            Integer c = byName.get(name);
             int i = Integer.parseInt(e.getKey());
-            if (c != null && i >= 0 && i < colors.length) colors[i] = c;
+            if (i < 0 || i >= colors.length) continue;
+            if (c != null) colors[i] = c;
+            tint[i] = switch (name.replace("minecraft:", "")) {
+                case "grass_block", "short_grass", "tall_grass", "fern", "large_fern" -> 1;
+                case "oak_leaves", "jungle_leaves", "acacia_leaves", "dark_oak_leaves", "mangrove_leaves", "vine" -> 2;
+                default -> 0;
+            };
         }
+        tinted = tint;
         blockColor = colors;
     }
 

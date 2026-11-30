@@ -115,6 +115,21 @@ public class MapTest implements FabricClientGameTest {
             shot("02-overview");
             check(ctx.computeOnClient(mc -> Tiles.ready() > 0), "site tiles painted: " + Tiles.ready());
 
+            // ---- a name painted on the site's map (one made here if the site has none yet), over the map and the fog
+            ctx.runOnClient(mc -> {
+                if (land.beezz.map.site.Labels.items.isEmpty()) {
+                    java.util.List<Integer> cells = new java.util.ArrayList<>();
+                    for (int cx = 0; cx < 90; cx++) for (int cz = -80; cz < -25; cz++) { cells.add(cx); cells.add(cz); }
+                    int[] arr = cells.stream().mapToInt(Integer::intValue).toArray();
+                    land.beezz.map.site.Labels.items = java.util.List.of(land.beezz.map.site.Labels.layout("test", "world", "sea", "Море Тар", arr));
+                }
+                land.beezz.map.site.Labels.Label l = land.beezz.map.site.Labels.items.get(0);
+                map0(mc).setView((float) l.cx(), (float) l.cz(), 0.6f);
+            });
+            cursor(5, 300);
+            shot("02b-map-name");
+            check(ctx.computeOnClient(mc -> land.beezz.map.site.Labels.pictures() > 0), "a name is drawn on the map");
+
             // a real drag with the left button
             ctx.runOnClient(mc -> map0(mc).setView(0, 0, 1));
             cursor(320, 180);

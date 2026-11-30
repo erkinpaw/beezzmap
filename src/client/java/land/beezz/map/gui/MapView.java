@@ -133,6 +133,16 @@ public class MapView {
         pose.popMatrix();
     }
 
+    /** The names of seas, forests… painted on the site's map; over the fog, as on the site. */
+    public void drawSiteLabels(GuiGraphicsExtractor g, String dim) {
+        SiteView v = site(dim);
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.scale(1f / gs(), 1f / gs());
+        v.drawLabels(g, Paper.theme().darkBg());
+        pose.popMatrix();
+    }
+
     /**
      * The players the site shows (everyone online but those hidden with /map hide) as their heads.
      *

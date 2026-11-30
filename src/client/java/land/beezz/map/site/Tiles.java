@@ -146,7 +146,7 @@ public final class Tiles {
             sx = (tx - Math.floorDiv(tx, k) * k) * cell;
             sz = (tz - Math.floorDiv(tz, k) * k) * cell;
         }
-        return paint(theme, world, colors, dv, shade, k, sx, sz, tx, tz);
+        return paint(theme, world, colors, dv, shade, k, sx, sz, tx, tz, Data.tinted, Data.biomeTints(world));
     }
 
     private static int[] shade(String world, String renderer, int m, int x, int z) throws Exception {
@@ -194,7 +194,8 @@ public final class Tiles {
         return a + (b - a) * t;
     }
 
-    private static int[] paint(String theme, String world, int[] colors, ByteBuffer dv, int[] shade, int k, int sx, int sz, int tx, int tz) {
+    private static int[] paint(String theme, String world, int[] colors, ByteBuffer dv, int[] shade, int k, int sx, int sz, int tx, int tz,
+                               byte[] tinted, int[] bt) {
         int minY = dv.getInt(8);
         boolean plain = !"papyrus".equals(theme), nether = world.contains("nether");
         int[] hs = new int[SIZE * SIZE];
@@ -205,6 +206,11 @@ public final class Tiles {
                 int v = dv.getInt(12 + i * 4);
                 if (v == 0) continue; // nothing rendered here: transparent
                 int rgb = colors[v >>> 21];
+                int tk = tinted == null || bt == null ? 0 : tinted[v >>> 21];
+                if (tk != 0) { // the biome's grass or leaves colour (leaves a shade darker: forests stay darker than meadows)
+                    int c = bt[((v >>> 12) & 0x1FF) * 2 + tk - 1]; // bits 12…20: the biome
+                    if (c >= 0) rgb = tk == 2 ? ((int) ((c >> 16 & 255) * .72) << 16) | ((int) ((c >> 8 & 255) * .72) << 8) | (int) ((c & 255) * .72) : c;
+                }
                 double r, g, b;
                 if (rgb == 0) { // nothing to paint (the End's void, air); under the Nether's roof, the dark
                     if (nether) out[i] = 0xFF2A1A18;

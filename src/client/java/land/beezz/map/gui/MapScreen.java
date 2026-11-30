@@ -582,6 +582,7 @@ public class MapScreen extends Screen {
                         open.add(new double[]{mc0.player.getX(), mc0.player.getZ()});
                     }
                     view.drawSiteFog(g, dim, open);
+                    view.drawSiteLabels(g, dim);
                 }
             }
         }

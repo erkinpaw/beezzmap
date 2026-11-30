@@ -114,6 +114,8 @@ public class MinimapHud implements HudElement {
         } else {
             g.enableScissor(x, y, x + size, y + size);
             layers.run();
+            // the names of seas, forests… once over the square (a round minimap, drawn row by row, goes without them)
+            if (siteMap) view.drawSiteLabels(g, dim);
             g.disableScissor();
         }
         g.enableScissor(x - 2, y - 2, x + size + 2, y + size + 2);

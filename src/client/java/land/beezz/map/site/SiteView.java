@@ -78,6 +78,29 @@ public final class SiteView {
         else g.blit(RenderPipelines.GUI_TEXTURED, id, l, t, 0, 0, r - l, b - t, size, size, size, size, alpha << 24 | 0xFFFFFF);
     }
 
+    /** The names painted on the site's map, over everything: a sea nobody has sailed yet still shows its name. */
+    public void drawLabels(GuiGraphicsExtractor g, boolean dark) {
+        org.joml.Matrix3x2fStack pose = g.pose();
+        for (Labels.Label l : Labels.items) {
+            if (!l.world().equals(world)) continue;
+            double sizeB = Math.min(100 * l.along() * .6 / Labels.width100(l.name()), l.across() * ("river".equals(l.kind()) ? 1.3 : .45));
+            double px = Math.min(sizeB * s, 240);
+            if (px < 14) continue; // too far out to read: the map stays clean
+            double cx = sx(l.cx()), cy = sz(l.cz());
+            if (cx < x0 - 600 || cy < y0 - 300 || cx > x0 + w + 600 || cy > y0 + h + 300) continue;
+            Icons.Pic p = Labels.pic(l, px, dark);
+            double k = px / Labels.step(px);
+            float pw = (float) (p.w() * k), ph = (float) (p.h() * k);
+            pose.pushMatrix();
+            pose.translate((float) cx, (float) cy);
+            pose.rotate((float) l.ang());
+            pose.scale(pw / p.w(), ph / p.h());
+            int col = (alpha & 255) << 24 | 0xFFFFFF;
+            g.blit(RenderPipelines.GUI_TEXTURED, p.id(), -p.w() / 2, -p.h() / 2, 0, 0, p.w(), p.h(), p.w(), p.h(), p.w(), p.h(), col);
+            pose.popMatrix();
+        }
+    }
+
     /** extraOpen: chunks open right now although the fog file doesn't know it yet (players standing there). */
     public void drawFog(GuiGraphicsExtractor g, int color, Iterable<double[]> extraOpen) {
         Map<String, byte[]> fog = Data.fogOf(world);
